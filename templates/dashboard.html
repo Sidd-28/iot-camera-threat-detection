@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IoT Threat Detection System — SOC Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg:        #080c10;
+      --bg2:       #0d1117;
+      --bg3:       #111820;
+      --border:    #1e2d3d;
+      --border2:   #243447;
+      --accent:    #00d4ff;
+      --accent2:   #0099bb;
+      --green:     #00ff88;
+      --yellow:    #ffd700;
+      --orange:    #ff8c00;
+      --red:       #ff3860;
+      --critical:  #ff003c;
+      --text:      #c9d1d9;
+      --text2:     #8b949e;
+      --mono:      'Share Tech Mono', monospace;
+      --sans:      'Rajdhani', sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 15px;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Scanline overlay */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background: repeating-linear-gradient(
+        0deg, transparent, transparent 2px,
+        rgba(0,212,255,0.012) 2px, rgba(0,212,255,0.012) 4px
+      );
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    /* ── Header ── */
+    header {
+      background: var(--bg2);
+      border-bottom: 1px solid var(--border);
+      padding: 0 28px;
+      height: 56px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky; top: 0; z-index: 100;
+    }
+    .logo {
+      display: flex; align-items: center; gap: 12px;
+      font-family: var(--mono); font-size: 13px; color: var(--accent);
+      letter-spacing: 0.05em;
+    }
+    .logo-icon {
+      width: 32px; height: 32px;
+      border: 2px solid var(--accent);
+      border-radius: 4px;
+      display: flex; align-items: center; justify-content: center;
+      position: relative; overflow: hidden;
+    }
+    .logo-icon::after {
+      content: '';
+      position: absolute;
+      width: 10px; height: 10px;
+      background: var(--accent);
+      border-radius: 50%;
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.4;transform:scale(0.7)} }
+
+    .header-right {
+      display: flex; align-items: center; gap: 20px;
+      font-family: var(--mono); font-size: 11px; color: var(--text2);
+    }
+    .status-pill {
+      background: rgba(0,255,136,0.08);
+      border: 1px solid var(--green);
+      color: var(--green);
+      padding: 3px 10px; border-radius: 20px;
+      font-size: 10px; letter-spacing: 0.1em;
+      text-transform: uppercase;
+      animation: blink 3s infinite;
+    }
+    @keyframes blink { 0%,90%,100%{opacity:1} 95%{opacity:0.4} }
+    #clock { color: var(--accent); }
+
+    /* ── Layout ── */
+    .main { padding: 20px 28px; max-width: 1600px; margin: 0 auto; }
+
+    /* ── Stat Cards ── */
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 12px; margin-bottom: 20px;
+    }
+    .stat-card {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 16px 18px;
+      position: relative; overflow: hidden;
+      transition: border-color 0.2s;
+    }
+    .stat-card::before {
+      content: '';
+      position: absolute; top: 0; left: 0; right: 0;
+      height: 2px;
+      background: var(--card-color, var(--accent));
+    }
+    .stat-card:hover { border-color: var(--border2); }
+    .stat-label {
+      font-family: var(--mono); font-size: 10px;
+      color: var(--text2); letter-spacing: 0.1em;
+      text-transform: uppercase; margin-bottom: 8px;
+    }
+    .stat-value {
+      font-size: 32px; font-weight: 700;
+      color: var(--card-color, var(--accent));
+      line-height: 1; margin-bottom: 4px;
+    }
+    .stat-sub { font-size: 11px; color: var(--text2); }
+
+    /* ── Grid layout ── */
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+
+    /* ── Panel ── */
+    .panel {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: 6px; overflow: hidden;
+    }
+    .panel-header {
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      background: var(--bg3);
+    }
+    .panel-title {
+      font-family: var(--mono); font-size: 11px;
+      color: var(--accent); letter-spacing: 0.08em;
+      text-transform: uppercase;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .panel-title .dot {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: var(--accent);
+    }
+    .panel-body { padding: 16px 18px; }
+
+    /* ── Alert Feed ── */
+    .alert-list { max-height: 340px; overflow-y: auto; }
+    .alert-list::-webkit-scrollbar { width: 4px; }
+    .alert-list::-webkit-scrollbar-track { background: var(--bg); }
+    .alert-list::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+    .alert-item {
+      padding: 10px 12px;
+      border-left: 3px solid var(--item-color, var(--border));
+      background: var(--bg);
+      margin-bottom: 6px; border-radius: 0 4px 4px 0;
+      display: flex; align-items: flex-start; gap: 10px;
+      font-size: 13px; transition: background 0.15s;
+    }
+    .alert-item:hover { background: var(--bg3); }
+    .alert-badge {
+      font-family: var(--mono); font-size: 9px;
+      padding: 2px 6px; border-radius: 3px;
+      border: 1px solid var(--item-color, var(--border));
+      color: var(--item-color, var(--border));
+      white-space: nowrap; flex-shrink: 0;
+      letter-spacing: 0.05em;
+    }
+    .alert-info { flex: 1; min-width: 0; }
+    .alert-type { font-weight: 600; color: var(--text); font-size: 13px; }
+    .alert-desc { color: var(--text2); font-size: 11px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .alert-meta { font-family: var(--mono); font-size: 10px; color: var(--text2); white-space: nowrap; flex-shrink: 0; }
+
+    /* ── Camera Grid ── */
+    .camera-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 10px;
+    }
+    .camera-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px; padding: 14px;
+      position: relative;
+    }
+    .camera-screen {
+      width: 100%; aspect-ratio: 16/9;
+      background: #000;
+      border-radius: 3px; margin-bottom: 8px;
+      position: relative; overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .camera-screen svg { opacity: 0.3; }
+    .camera-screen .cam-noise {
+      position: absolute; inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.15'/%3E%3C/svg%3E");
+      opacity: 0.4;
+    }
+    .cam-status-dot {
+      position: absolute; top: 6px; right: 6px;
+      width: 8px; height: 8px; border-radius: 50%;
+    }
+    .cam-status-dot.online  { background: var(--green); box-shadow: 0 0 6px var(--green); animation: pulse 2s infinite; }
+    .cam-status-dot.offline { background: var(--red); }
+    .cam-status-dot.unknown { background: var(--text2); }
+    .cam-label { font-size: 12px; font-weight: 600; color: var(--text); }
+    .cam-ip    { font-family: var(--mono); font-size: 10px; color: var(--text2); }
+
+    /* ── Chart ── */
+    canvas { display: block; width: 100% !important; }
+
+    /* ── Event log ── */
+    .event-log {
+      font-family: var(--mono); font-size: 11px;
+      max-height: 220px; overflow-y: auto;
+      line-height: 1.7;
+    }
+    .event-log::-webkit-scrollbar { width: 4px; }
+    .event-log::-webkit-scrollbar-thumb { background: var(--border2); }
+    .ev-line { padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,0.03); }
+    .ev-ts  { color: var(--text2); }
+    .ev-sev-INFO     { color: var(--text2); }
+    .ev-sev-LOW      { color: var(--accent); }
+    .ev-sev-MEDIUM   { color: var(--yellow); }
+    .ev-sev-HIGH     { color: var(--orange); }
+    .ev-sev-CRITICAL { color: var(--critical); }
+    .ev-ip  { color: var(--accent2); }
+
+    /* ── Buttons ── */
+    .btn {
+      font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em;
+      padding: 7px 16px; border-radius: 4px; cursor: pointer;
+      border: 1px solid; text-transform: uppercase; transition: all 0.15s;
+    }
+    .btn-primary { background: rgba(0,212,255,0.1); border-color: var(--accent); color: var(--accent); }
+    .btn-primary:hover { background: rgba(0,212,255,0.2); }
+    .btn-danger  { background: rgba(255,56,96,0.1); border-color: var(--red); color: var(--red); }
+    .btn-danger:hover { background: rgba(255,56,96,0.2); }
+    .btn-success { background: rgba(0,255,136,0.1); border-color: var(--green); color: var(--green); }
+    .btn-success:hover { background: rgba(0,255,136,0.2); }
+    .btn-group { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    /* ── Threat map (simple) ── */
+    .threat-bar { margin-bottom: 10px; }
+    .threat-bar-label { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; color: var(--text2); }
+    .threat-bar-label span:first-child { font-weight: 600; color: var(--text); }
+    .threat-bar-track { height: 6px; background: var(--bg); border-radius: 3px; overflow: hidden; }
+    .threat-bar-fill  { height: 100%; border-radius: 3px; transition: width 0.5s ease; }
+
+    /* ── Input ── */
+    .input-row { display: flex; gap: 8px; margin-bottom: 12px; }
+    input[type=text] {
+      background: var(--bg); border: 1px solid var(--border2);
+      color: var(--text); padding: 7px 12px; border-radius: 4px;
+      font-family: var(--mono); font-size: 12px; flex: 1;
+      outline: none;
+    }
+    input[type=text]:focus { border-color: var(--accent); }
+    input[type=text]::placeholder { color: var(--text2); }
+
+    /* ── Report modal ── */
+    .modal-overlay {
+      display: none; position: fixed; inset: 0;
+      background: rgba(0,0,0,0.8); z-index: 999;
+      align-items: center; justify-content: center;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal {
+      background: var(--bg2); border: 1px solid var(--border2);
+      border-radius: 8px; width: min(700px, 95vw); max-height: 80vh;
+      overflow: hidden; display: flex; flex-direction: column;
+    }
+    .modal-header {
+      padding: 16px 20px; border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center;
+      font-family: var(--mono); color: var(--accent); font-size: 12px;
+    }
+    .modal-close { cursor: pointer; color: var(--text2); font-size: 20px; line-height: 1; }
+    .modal-body { padding: 20px; overflow-y: auto; flex: 1; }
+    pre { font-family: var(--mono); font-size: 12px; color: var(--green); white-space: pre-wrap; }
+
+    /* ── Toast ── */
+    #toast {
+      position: fixed; bottom: 24px; right: 24px;
+      background: var(--bg2); border: 1px solid var(--border2);
+      padding: 12px 18px; border-radius: 6px;
+      font-family: var(--mono); font-size: 12px; color: var(--green);
+      transform: translateY(100px); opacity: 0;
+      transition: all 0.3s; z-index: 9998;
+    }
+    #toast.show { transform: translateY(0); opacity: 1; }
+
+    @media (max-width: 1100px) {
+      .stats-row { grid-template-columns: repeat(3, 1fr); }
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 640px) {
+      .stats-row { grid-template-columns: 1fr 1fr; }
+      .main { padding: 12px; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon"></div>
+    <div>
+      <div style="font-size:13px;color:var(--accent);">IDS//SYSTEM</div>
+      <div style="font-size:10px;color:var(--text2);">IoT Camera Threat Detection v1.0</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <span id="clock">--:--:--</span>
+    <span class="status-pill">● SYSTEM ACTIVE</span>
+  </div>
+</header>
+
+<div class="main">
+
+  <!-- Stat Cards -->
+  <div class="stats-row" id="stats-row">
+    <div class="stat-card" style="--card-color: var(--critical)">
+      <div class="stat-label">Critical Alerts</div>
+      <div class="stat-value" id="s-critical">0</div>
+      <div class="stat-sub">Immediate action</div>
+    </div>
+    <div class="stat-card" style="--card-color: var(--orange)">
+      <div class="stat-label">High Alerts</div>
+      <div class="stat-value" id="s-high">0</div>
+      <div class="stat-sub">Review required</div>
+    </div>
+    <div class="stat-card" style="--card-color: var(--yellow)">
+      <div class="stat-label">Medium Alerts</div>
+      <div class="stat-value" id="s-medium">0</div>
+      <div class="stat-sub">Investigate</div>
+    </div>
+    <div class="stat-card" style="--card-color: var(--accent)">
+      <div class="stat-label">Total Events</div>
+      <div class="stat-value" id="s-events">0</div>
+      <div class="stat-sub">Last 24h</div>
+    </div>
+    <div class="stat-card" style="--card-color: var(--green)">
+      <div class="stat-label">Cameras Online</div>
+      <div class="stat-value" id="s-cameras">0</div>
+      <div class="stat-sub">Monitored</div>
+    </div>
+  </div>
+
+  <!-- Row 1: Alerts + Timeline -->
+  <div class="grid-2">
+
+    <!-- Alert Feed -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title"><div class="dot"></div>Live Alert Feed</div>
+        <div class="btn-group">
+          <button class="btn btn-primary" onclick="loadAlerts()">↺ Refresh</button>
+          <button class="btn btn-success" onclick="showReport()">⬇ Report</button>
+        </div>
+      </div>
+      <div class="panel-body" style="padding:10px 12px;">
+        <div class="alert-list" id="alert-list">
+          <div style="color:var(--text2);font-family:var(--mono);font-size:12px;padding:20px;text-align:center;">
+            No alerts yet — run a simulation to generate data
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Timeline Chart -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title"><div class="dot"></div>Alert Timeline (24h)</div>
+      </div>
+      <div class="panel-body">
+        <canvas id="timelineChart" height="190"></canvas>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Row 2: Threat Breakdown + Camera Monitor + Controls -->
+  <div class="grid-3">
+
+    <!-- Threat Type Breakdown -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title"><div class="dot"></div>Threat Breakdown</div>
+      </div>
+      <div class="panel-body" id="threat-breakdown">
+        <div style="color:var(--text2);font-size:12px;">No threats detected yet.</div>
+      </div>
+    </div>
+
+    <!-- Camera Status -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title"><div class="dot"></div>Camera Monitor</div>
+        <button class="btn btn-primary" onclick="showAddCamera()">+ Add</button>
+      </div>
+      <div class="panel-body">
+        <div id="add-camera-form" style="display:none;margin-bottom:12px;">
+          <div class="input-row">
+            <input type="text" id="cam-ip" placeholder="IP Address (e.g. 192.168.1.10)">
+            <input type="text" id="cam-label" placeholder="Label">
+          </div>
+          <button class="btn btn-success" onclick="addCamera()">Add Camera</button>
+        </div>
+        <div class="camera-grid" id="camera-grid">
+          <div style="color:var(--text2);font-size:12px;font-family:var(--mono);">No cameras added yet.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Controls / Simulation -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title"><div class="dot" style="background:var(--red)"></div>Attack Simulation</div>
+      </div>
+      <div class="panel-body">
+        <p style="font-size:12px;color:var(--text2);margin-bottom:14px;line-height:1.6;">
+          Simulate real attack scenarios to test detection rules and generate SOC alert data for demos.
+        </p>
+        <div class="input-row">
+          <input type="text" id="sim-attacker" placeholder="Attacker IP" value="10.0.0.99">
+          <input type="text" id="sim-target"   placeholder="Target IP"   value="192.168.1.10">
+        </div>
+        <div class="btn-group" style="margin-bottom:16px;">
+          <button class="btn btn-danger" onclick="runSimulation()">▶ Run Full Attack</button>
+        </div>
+        <div style="font-family:var(--mono);font-size:10px;color:var(--text2);line-height:1.9;">
+          Simulates:<br>
+          <span style="color:var(--orange)">→</span> Brute-force credential attack<br>
+          <span style="color:var(--orange)">→</span> RTSP path enumeration<br>
+          <span style="color:var(--orange)">→</span> Connection flood / rate anomaly<br>
+          <span style="color:var(--orange)">→</span> Unauthorized stream access<br>
+          <span style="color:var(--orange)">→</span> Malicious scanner user-agent
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Row 3: Event Log + Network Scan -->
+  <div class="grid-2">
+
+    <!-- Event Log -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title"><div class="dot"></div>Event Log</div>
+        <button class="btn btn-primary" onclick="loadEvents()">↺ Refresh</button>
+      </div>
+      <div class="panel-body">
+        <div class="event-log" id="event-log">
+          <div class="ev-line" style="color:var(--text2);">Waiting for events...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Network Scan -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title"><div class="dot"></div>Network Scanner</div>
+      </div>
+      <div class="panel-body">
+        <p style="font-size:12px;color:var(--text2);margin-bottom:14px;line-height:1.6;">
+          Scan network for RTSP cameras. Automatically checks for unauthenticated access and default credentials.
+        </p>
+        <div class="input-row">
+          <input type="text" id="scan-range" placeholder="Network range (e.g. 192.168.1.0/24)">
+        </div>
+        <div class="btn-group">
+          <button class="btn btn-primary" onclick="startScan()">⟳ Start Scan</button>
+        </div>
+        <div id="scan-status" style="margin-top:12px;font-family:var(--mono);font-size:11px;color:var(--text2);"></div>
+      </div>
+    </div>
+
+  </div>
+
+</div><!-- /main -->
+
+<!-- Report Modal -->
+<div class="modal-overlay" id="modal">
+  <div class="modal">
+    <div class="modal-header">
+      <span>// INCIDENT REPORT</span>
+      <span class="modal-close" onclick="closeModal()">×</span>
+    </div>
+    <div class="modal-body">
+      <pre id="report-content">Generating report...</pre>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script>
+
+// ── Clock ────────────────────────────────────────────────
+function tick() {
+  document.getElementById('clock').textContent = new Date().toLocaleTimeString('en-US', {hour12:false});
+}
+tick(); setInterval(tick, 1000);
+
+// ── Toast ────────────────────────────────────────────────
+function toast(msg, color='var(--green)') {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.style.color = color;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 3000);
+}
+
+// ── Severity helpers ─────────────────────────────────────
+const SEV_COLOR = {
+  CRITICAL: 'var(--critical)', HIGH: 'var(--orange)',
+  MEDIUM: 'var(--yellow)', LOW: 'var(--accent)', INFO: 'var(--text2)'
+};
+
+// ── Load Stats ───────────────────────────────────────────
+async function loadStats() {
+  try {
+    const r = await fetch('/api/stats');
+    const d = await r.json();
+    const ac = d.alert_counts || {};
+    document.getElementById('s-critical').textContent = ac.CRITICAL || 0;
+    document.getElementById('s-high').textContent     = ac.HIGH     || 0;
+    document.getElementById('s-medium').textContent   = ac.MEDIUM   || 0;
+    document.getElementById('s-events').textContent   = d.stats?.total_events || 0;
+
+    // Camera count
+    const cams = d.cameras || {};
+    const online = Object.values(cams).filter(c => c.status === 'ONLINE').length;
+    document.getElementById('s-cameras').textContent = Object.keys(cams).length;
+
+    // Threat breakdown
+    const atypes = d.stats?.alert_type_counts || {};
+    renderThreatBreakdown(atypes);
+
+    // Camera grid
+    renderCameras(cams);
+  } catch(e) {}
+}
+
+// ── Threat breakdown bars ─────────────────────────────────
+function renderThreatBreakdown(types) {
+  const el = document.getElementById('threat-breakdown');
+  if (!Object.keys(types).length) {
+    el.innerHTML = '<div style="color:var(--text2);font-size:12px;">No threats detected yet.</div>';
+    return;
+  }
+  const max = Math.max(...Object.values(types));
+  const colors = {
+    BRUTE_FORCE_ATTACK: 'var(--critical)',
+    UNAUTHORIZED_STREAM_ACCESS: 'var(--orange)',
+    DEFAULT_CREDENTIALS: 'var(--red)',
+    CONNECTION_FLOOD: 'var(--yellow)',
+    PATH_ENUMERATION: 'var(--accent)',
+    MALICIOUS_USER_AGENT: 'var(--green)',
+  };
+  el.innerHTML = Object.entries(types).map(([k, v]) => `
+    <div class="threat-bar">
+      <div class="threat-bar-label">
+        <span>${k.replace(/_/g,' ')}</span><span>${v}</span>
+      </div>
+      <div class="threat-bar-track">
+        <div class="threat-bar-fill" style="width:${(v/max)*100}%;background:${colors[k]||'var(--accent)'}"></div>
+      </div>
+    </div>
+  `).join('');
+}
+
+// ── Camera grid ───────────────────────────────────────────
+function renderCameras(cams) {
+  const el = document.getElementById('camera-grid');
+  if (!Object.keys(cams).length) {
+    el.innerHTML = '<div style="color:var(--text2);font-size:12px;font-family:var(--mono);">No cameras added yet.</div>';
+    return;
+  }
+  el.innerHTML = Object.entries(cams).map(([ip, c]) => `
+    <div class="camera-card">
+      <div class="camera-screen">
+        <div class="cam-noise"></div>
+        <svg width="32" height="24" viewBox="0 0 32 24" fill="none">
+          <rect x="1" y="4" width="22" height="16" rx="2" stroke="#fff" stroke-width="1.5"/>
+          <polygon points="23,8 31,4 31,20 23,16" stroke="#fff" stroke-width="1.5" fill="none"/>
+          <circle cx="10" cy="12" r="3" stroke="#fff" stroke-width="1.2"/>
+        </svg>
+        <div class="cam-status-dot ${c.status?.toLowerCase()||'unknown'}"></div>
+      </div>
+      <div class="cam-label">${c.label||ip}</div>
+      <div class="cam-ip">${ip} · ${c.status||'UNKNOWN'}</div>
+    </div>
+  `).join('');
+}
+
+// ── Load Alerts ───────────────────────────────────────────
+async function loadAlerts() {
+  try {
+    const r = await fetch('/api/alerts?limit=40');
+    const d = await r.json();
+    const list = document.getElementById('alert-list');
+    if (!d.alerts?.length) {
+      list.innerHTML = '<div style="color:var(--text2);font-family:var(--mono);font-size:12px;padding:20px;text-align:center;">No alerts yet — run a simulation to generate data</div>';
+      return;
+    }
+    list.innerHTML = d.alerts.map((a, i) => `
+      <div class="alert-item" style="--item-color:${SEV_COLOR[a.severity]||'var(--border)'}">
+        <div class="alert-badge">${a.severity}</div>
+        <div class="alert-info">
+          <div class="alert-type">${a.alert_type?.replace(/_/g,' ')}</div>
+          <div class="alert-desc">${a.description}</div>
+          <div style="font-family:var(--mono);font-size:10px;color:var(--accent2);margin-top:2px;">${a.source_ip}</div>
+        </div>
+        <div class="alert-meta">${a.timestamp?.slice(11,19)||''}</div>
+      </div>
+    `).join('');
+  } catch(e) {}
+}
+
+// ── Load Events ───────────────────────────────────────────
+async function loadEvents() {
+  try {
+    const r = await fetch('/api/events?limit=60');
+    const d = await r.json();
+    const el = document.getElementById('event-log');
+    if (!d.events?.length) {
+      el.innerHTML = '<div class="ev-line" style="color:var(--text2);">No events yet.</div>';
+      return;
+    }
+    el.innerHTML = d.events.map(e => `
+      <div class="ev-line">
+        <span class="ev-ts">${e.timestamp?.slice(11,19)||''}</span>
+        <span class="ev-sev-${e.severity||'INFO'}"> [${e.severity||'INFO'}] </span>
+        <span class="ev-ip">${e.source_ip} </span>
+        <span>${e.event_type} — ${e.details}</span>
+      </div>
+    `).join('');
+    el.scrollTop = el.scrollHeight;
+  } catch(e) {}
+}
+
+// ── Timeline Chart ────────────────────────────────────────
+let timelineChart = null;
+async function loadTimeline() {
+  try {
+    const r = await fetch('/api/timeline');
+    const d = await r.json();
+    const tl = d.timeline || {};
+    const labels = Object.keys(tl).map(k => k.slice(11,16) || k);
+    const totals   = Object.values(tl).map(v => v.total || 0);
+    const criticals = Object.values(tl).map(v => v.critical || 0);
+
+    const ctx = document.getElementById('timelineChart').getContext('2d');
+    if (timelineChart) timelineChart.destroy();
+    timelineChart = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [
+          {
+            label: 'Total',
+            data: totals,
+            backgroundColor: 'rgba(0,212,255,0.25)',
+            borderColor: 'rgba(0,212,255,0.7)',
+            borderWidth: 1,
+          },
+          {
+            label: 'Critical',
+            data: criticals,
+            backgroundColor: 'rgba(255,0,60,0.35)',
+            borderColor: 'rgba(255,0,60,0.8)',
+            borderWidth: 1,
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        plugins: { legend: { labels: { color: '#8b949e', font: { size: 10 } } } },
+        scales: {
+          x: { ticks: { color: '#8b949e', font: { size: 9 } }, grid: { color: '#1e2d3d' } },
+          y: { ticks: { color: '#8b949e', font: { size: 9 } }, grid: { color: '#1e2d3d' } }
+        }
+      }
+    });
+  } catch(e) {}
+}
+
+// ── Simulation ────────────────────────────────────────────
+async function runSimulation() {
+  const attacker = document.getElementById('sim-attacker').value || '10.0.0.99';
+  const target   = document.getElementById('sim-target').value   || '192.168.1.10';
+  toast(`▶ Simulating attack from ${attacker}...`, 'var(--orange)');
+  try {
+    await fetch('/api/simulate', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({attacker_ip: attacker, target_ip: target})
+    });
+    setTimeout(() => { loadStats(); loadAlerts(); loadEvents(); loadTimeline(); toast('✓ Simulation complete — alerts generated', 'var(--green)'); }, 2000);
+  } catch(e) { toast('Error running simulation', 'var(--red)'); }
+}
+
+// ── Add Camera ────────────────────────────────────────────
+function showAddCamera() {
+  const f = document.getElementById('add-camera-form');
+  f.style.display = f.style.display === 'none' ? 'block' : 'none';
+}
+async function addCamera() {
+  const ip    = document.getElementById('cam-ip').value.trim();
+  const label = document.getElementById('cam-label').value.trim();
+  if (!ip) { toast('Enter an IP address', 'var(--red)'); return; }
+  try {
+    await fetch('/api/add_camera', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ip, label})
+    });
+    document.getElementById('cam-ip').value = '';
+    document.getElementById('cam-label').value = '';
+    document.getElementById('add-camera-form').style.display = 'none';
+    toast(`✓ Camera ${ip} added`, 'var(--green)');
+    loadStats();
+  } catch(e) {}
+}
+
+// ── Network Scan ──────────────────────────────────────────
+async function startScan() {
+  const network = document.getElementById('scan-range').value.trim() || '192.168.1.0/24';
+  document.getElementById('scan-status').textContent = `Scanning ${network}...`;
+  try {
+    await fetch('/api/scan', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({network})
+    });
+    toast(`⟳ Scan started on ${network}`, 'var(--accent)');
+    setTimeout(() => {
+      document.getElementById('scan-status').textContent = `Scan of ${network} complete. Check cameras above.`;
+      loadStats();
+    }, 5000);
+  } catch(e) {}
+}
+
+// ── Report ────────────────────────────────────────────────
+async function showReport() {
+  document.getElementById('modal').classList.add('open');
+  document.getElementById('report-content').textContent = 'Generating report...';
+  try {
+    const r = await fetch('/api/report');
+    const d = await r.json();
+    document.getElementById('report-content').textContent = d.report;
+  } catch(e) { document.getElementById('report-content').textContent = 'Error generating report.'; }
+}
+function closeModal() {
+  document.getElementById('modal').classList.remove('open');
+}
+
+// ── Auto-refresh ──────────────────────────────────────────
+function refreshAll() { loadStats(); loadAlerts(); loadEvents(); loadTimeline(); }
+refreshAll();
+setInterval(refreshAll, 8000);
+</script>
+</body>
+</html>
